@@ -1,0 +1,346 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans, sans-serif); background: transparent; color: var(--color-text-primary); }
+
+.map-title { font-size: 17px; font-weight: 500; margin-bottom: 4px; padding: 1rem 1rem 0; }
+.map-subtitle { font-size: 13px; color: var(--color-text-secondary); padding: 0 1rem 12px; }
+
+.tabs { display: flex; gap: 6px; padding: 0 1rem 14px; flex-wrap: wrap; }
+.tab { padding: 5px 14px; border: 0.5px solid var(--color-border-secondary); border-radius: 20px; font-size: 12px; cursor: pointer; background: var(--color-background-secondary); color: var(--color-text-secondary); transition: all .15s; }
+.tab.active { background: var(--color-text-primary); color: var(--color-background-primary); border-color: var(--color-text-primary); }
+
+.map-container { position: relative; width: 100%; padding: 0 1rem 1rem; }
+.canvas-wrap { position: relative; background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); border-radius: 12px; overflow: hidden; }
+
+svg.map { width: 100%; display: block; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 1rem 0; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-text-secondary); }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+.tooltip { position: absolute; background: var(--color-background-primary); border: 0.5px solid var(--color-border-secondary); border-radius: 8px; padding: 10px 12px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .15s; max-width: 200px; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.tooltip strong { font-size: 13px; font-weight: 500; display: block; margin-bottom: 4px; }
+.tooltip .t-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; color: var(--color-text-secondary); }
+.tooltip .t-val { color: var(--color-text-primary); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="map-title">숏폼 드라마 플랫폼 Marketing Map</div>
+<div class="map-subtitle">2025–2026 글로벌 시장 기준 · 버블 크기 = 수익 규모</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchView('market')">수익모델 × 시장범위</div>
+  <div class="tab" onclick="switchView('content')">콘텐츠 전략 × 시장지위</div>
+  <div class="tab" onclick="switchView('origin')">운영사 출신</div>
+</div>
+
+<div class="map-container">
+  <div class="canvas-wrap">
+    <svg class="map" id="mainSvg" viewBox="0 0 680 440"></svg>
+  </div>
+  <div class="tooltip" id="tooltip"></div>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<script>
+const platforms = [
+  {
+    id: 'reelshort', name: 'ReelShort', nameKo: '릴숏',
+    origin: 'us', company: 'Crazy Maple Studio (COL Group)',
+    revenue: 130, revenueLabel: '$130M (Q1 2025)',
+    model: 'IAP', modelLabel: '코인/구독 (IAP)',
+    market: 'global', marketLabel: '글로벌 (미국·브라질·캐나다)',
+    target: '성인 여성 25–44세',
+    content: 'original', contentLabel: '자체 오리지널',
+    genre: '로맨스·재벌·복수',
+    tier: 'tier1',
+    color: '#185FA5',
+    cx_market: 580, cy_market: 80,
+    cx_content: 560, cy_content: 100,
+  },
+  {
+    id: 'dramabox', name: 'DramaBox', nameKo: '드라마박스',
+    origin: 'cn', company: 'Dianzhong Tech',
+    revenue: 120, revenueLabel: '$120M (Q1 2025)',
+    model: 'IAP', modelLabel: '코인/구독 (IAP)',
+    market: 'global', marketLabel: '글로벌 (동남아·브라질·미국)',
+    target: '성인 여성 25–44세',
+    content: 'original', contentLabel: '대규모 오리지널',
+    genre: '로맨스·재벌·판타지',
+    tier: 'tier1',
+    color: '#3B6D11',
+    cx_market: 550, cy_market: 130,
+    cx_content: 530, cy_content: 150,
+  },
+  {
+    id: 'netshort', name: 'NetShort', nameKo: '넷숏',
+    origin: 'sg', company: 'Singapore 기반',
+    revenue: 40, revenueLabel: '~$40M+ (2025)',
+    model: 'IAP_hybrid', modelLabel: 'IAP + 광고(IAA) 혼합',
+    market: 'global', marketLabel: '글로벌 Top 5',
+    target: '18–44세 전반',
+    content: 'mixed', contentLabel: '혼합형',
+    genre: '다장르',
+    tier: 'tier2',
+    color: '#0F6E56',
+    cx_market: 440, cy_market: 160,
+    cx_content: 400, cy_content: 200,
+  },
+  {
+    id: 'goodshort', name: 'GoodShort', nameKo: '굿숏',
+    origin: 'sg', company: 'Xinyue Technology',
+    revenue: 35, revenueLabel: '~$35M+ (2025)',
+    model: 'IAP', modelLabel: '코인/구독 (IAP)',
+    market: 'global', marketLabel: '글로벌 (영어권 중심)',
+    target: '로맨스 팬 여성',
+    content: 'curated', contentLabel: '큐레이션 중심',
+    genre: '로맨스·중국드라마 영어화',
+    tier: 'tier2',
+    color: '#534AB7',
+    cx_market: 500, cy_market: 200,
+    cx_content: 460, cy_content: 160,
+  },
+  {
+    id: 'shortmax', name: 'ShortMax', nameKo: '숏맥스',
+    origin: 'cn', company: 'Jiuzhou Culture',
+    revenue: 30, revenueLabel: '~$30M+ (2025)',
+    model: 'hybrid', modelLabel: 'IAP + IAA 하이브리드',
+    market: 'sea', marketLabel: '동남아·아프리카 중심',
+    target: '18–35세 · 동남아',
+    content: 'niche', contentLabel: '장르 특화 (웨어울프)',
+    genre: '웨어울프·재벌·판타지',
+    tier: 'tier2',
+    color: '#BA7517',
+    cx_market: 360, cy_market: 240,
+    cx_content: 320, cy_content: 280,
+  },
+  {
+    id: 'freereels', name: 'FreeReels (DramaReels)', nameKo: '프리릴스',
+    origin: 'sg', company: 'Kunlun Tech 계열',
+    revenue: 8, revenueLabel: '소규모',
+    model: 'free', modelLabel: '무료 프리미엄 (광고 기반)',
+    market: 'sea', marketLabel: '동남아·미국',
+    target: '비용 민감 유저 · 동남아',
+    content: 'mixed', contentLabel: '혼합형',
+    genre: '여성향·로맨스·웨어울프',
+    tier: 'tier3',
+    color: '#D85A30',
+    cx_market: 200, cy_market: 280,
+    cx_content: 160, cy_content: 260,
+  },
+  {
+    id: 'vigloo', name: 'Vigloo', nameKo: '비글루',
+    origin: 'kr', company: 'SpoonLabs (Krafton $90M 투자)',
+    revenue: 15, revenueLabel: '성장 중',
+    model: 'subscription', modelLabel: '구독 + 오리지널',
+    market: 'global_kr', marketLabel: '한국·미국 확장 중',
+    target: 'K콘텐츠 팬 · 글로벌',
+    content: 'premium', contentLabel: 'AI 활용 K-드라마',
+    genre: 'K-드라마·SF·액션',
+    tier: 'tier3',
+    color: '#993556',
+    cx_market: 470, cy_market: 310,
+    cx_content: 510, cy_content: 310,
+  },
+  {
+    id: 'shortcha', name: 'Shortcha', nameKo: '숏차',
+    origin: 'kr', company: 'Watcha 운영',
+    revenue: 10, revenueLabel: '신규',
+    model: 'subscription', modelLabel: '구독 (OTT 연계)',
+    market: 'kr', marketLabel: '한국·아시아',
+    target: '한국 OTT 이용자',
+    content: 'curated', contentLabel: '한·중·일·미 큐레이션',
+    genre: '한국·중국·일본·미국',
+    tier: 'tier3',
+    color: '#5F5E5A',
+    cx_market: 300, cy_market: 340,
+    cx_content: 260, cy_content: 320,
+  },
+  {
+    id: 'lezhinsnack', name: '레진스낵', nameKo: '레진스낵',
+    origin: 'kr', company: '레진엔터테인먼트 (키다리스튜디오)',
+    revenue: 5, revenueLabel: '신규 (2026.02 출시)',
+    model: 'subscription', modelLabel: '월 구독 + 코인 연동',
+    market: 'kr_global', marketLabel: '한·미·일 동시 출시',
+    target: '웹툰 팬 · 18–35세',
+    content: 'ip_based', contentLabel: '웹툰 IP 원작',
+    genre: '로맨스·BL·GL·코미디',
+    tier: 'tier3',
+    color: '#A32D2D',
+    cx_market: 390, cy_market: 360,
+    cx_content: 350, cy_content: 380,
+  },
+];
+
+const views = {
+  market: {
+    xLabel: '← 무료/광고 중심    수익모델    유료/구독 중심 →',
+    yLabel: '← 글로벌    시장 범위    로컬/특정 →',
+    xMin: 60, xMax: 620, yMin: 50, yMax: 400,
+    xAxis: ['광고(IAA)', '하이브리드', 'IAP·구독'],
+    yAxis: ['로컬', '아시아', '글로벌'],
+    zones: [
+      { x:60, y:50, w:190, h:175, label:'글로벌 유료', color:'rgba(24,95,165,0.05)' },
+      { x:250, y:50, w:370, h:175, label:'글로벌 프리미엄', color:'rgba(59,109,17,0.06)' },
+      { x:60, y:225, w:190, h:175, label:'로컬 무료', color:'rgba(186,117,23,0.05)' },
+      { x:250, y:225, w:370, h:175, label:'로컬·아시아 유료', color:'rgba(153,53,86,0.05)' },
+    ],
+  },
+  content: {
+    xLabel: '← 큐레이션/혼합    콘텐츠 전략    자체 오리지널 →',
+    yLabel: '← 신규    시장 지위    리더 →',
+    xMin: 60, xMax: 620, yMin: 50, yMax: 400,
+    xAxis: ['큐레이션', '혼합형', '오리지널'],
+    yAxis: ['신규 진입', '성장 중', '리더'],
+    zones: [],
+  },
+  origin: {
+    xLabel: '← 무료/광고 중심    수익모델    유료/구독 중심 →',
+    yLabel: '← 글로벌    시장 범위    로컬/특정 →',
+    xMin: 60, xMax: 620, yMin: 50, yMax: 400,
+    xAxis: ['광고(IAA)', '하이브리드', 'IAP·구독'],
+    yAxis: ['로컬', '아시아', '글로벌'],
+    zones: [],
+  }
+};
+
+const originColors = { cn:'#185FA5', sg:'#3B6D11', us:'#BA7517', kr:'#993556' };
+const originLabels = { cn:'중국계', sg:'싱가포르계', us:'미국계', kr:'한국계' };
+
+let currentView = 'market';
+let tooltip = document.getElementById('tooltip');
+let mapWrap = document.querySelector('.canvas-wrap');
+
+function getRadius(rev) {
+  if (rev >= 100) return 36;
+  if (rev >= 30) return 26;
+  if (rev >= 10) return 18;
+  return 12;
+}
+
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    t.classList.toggle('active', ['market','content','origin'][i] === v);
+  });
+  renderMap();
+  renderLegend();
+}
+
+function renderMap() {
+  const svg = document.getElementById('mainSvg');
+  const vw = views[currentView];
+  const W = 680, H = 440;
+  const PAD = { l:70, r:20, t:50, b:60 };
+  const pw = W - PAD.l - PAD.r;
+  const ph = H - PAD.t - PAD.b;
+
+  let html = '';
+
+  // Zones
+  if (vw.zones && vw.zones.length) {
+    vw.zones.forEach(z => {
+      html += `<rect x="${PAD.l + (z.x-vw.xMin)/(vw.xMax-vw.xMin)*pw}" y="${PAD.t + (z.y-vw.yMin)/(vw.yMax-vw.yMin)*ph}" width="${z.w/(vw.xMax-vw.xMin)*pw}" height="${z.h/(vw.yMax-vw.yMin)*ph}" fill="${z.color}" rx="4"/>`;
+    });
+  }
+
+  // Grid lines
+  for (let i=0; i<=4; i++) {
+    const x = PAD.l + (pw/4)*i;
+    const y = PAD.t + (ph/4)*i;
+    html += `<line x1="${x}" y1="${PAD.t}" x2="${x}" y2="${PAD.t+ph}" stroke="var(--color-border-tertiary)" stroke-width="0.5" stroke-dasharray="3,3"/>`;
+    html += `<line x1="${PAD.l}" y1="${y}" x2="${PAD.l+pw}" y2="${y}" stroke="var(--color-border-tertiary)" stroke-width="0.5" stroke-dasharray="3,3"/>`;
+  }
+
+  // Axes
+  html += `<line x1="${PAD.l}" y1="${PAD.t}" x2="${PAD.l}" y2="${PAD.t+ph}" stroke="var(--color-border-secondary)" stroke-width="1"/>`;
+  html += `<line x1="${PAD.l}" y1="${PAD.t+ph}" x2="${PAD.l+pw}" y2="${PAD.t+ph}" stroke="var(--color-border-secondary)" stroke-width="1"/>`;
+
+  // Axis labels
+  vw.xAxis.forEach((lbl, i) => {
+    const x = PAD.l + pw * (i / (vw.xAxis.length-1));
+    html += `<text x="${x}" y="${PAD.t+ph+18}" text-anchor="middle" font-size="11" fill="var(--color-text-secondary)" font-family="var(--font-sans)">${lbl}</text>`;
+  });
+  vw.yAxis.forEach((lbl, i) => {
+    const y = PAD.t + ph - ph * (i / (vw.yAxis.length-1));
+    html += `<text x="${PAD.l-8}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--color-text-secondary)" font-family="var(--font-sans)">${lbl}</text>`;
+  });
+
+  // Axis title labels
+  html += `<text x="${PAD.l+pw/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--color-text-secondary)" font-family="var(--font-sans)">${vw.xLabel}</text>`;
+  html += `<text transform="rotate(-90)" x="${-(PAD.t+ph/2)}" y="14" text-anchor="middle" font-size="11" fill="var(--color-text-secondary)" font-family="var(--font-sans)">${vw.yLabel}</text>`;
+
+  // Bubbles
+  platforms.forEach(p => {
+    const cx = currentView === 'content' ? p.cx_content : p.cx_market;
+    const cy = currentView === 'content' ? p.cy_content : p.cy_market;
+    const r = getRadius(p.revenue);
+    const col = currentView === 'origin' ? originColors[p.origin] : p.color;
+    const shortName = p.nameKo || p.name;
+
+    html += `<g class="bubble-node" data-id="${p.id}" style="cursor:pointer">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" fill-opacity="0.18" stroke="${col}" stroke-width="1.5"/>
+      <text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-size="${r > 25 ? 11 : r > 16 ? 10 : 9}" font-weight="500" fill="${col}" font-family="var(--font-sans)">${shortName}</text>
+    </g>`;
+  });
+
+  svg.innerHTML = html;
+
+  // Attach hover events
+  document.querySelectorAll('.bubble-node').forEach(node => {
+    node.addEventListener('mousemove', (e) => {
+      const id = node.dataset.id;
+      const p = platforms.find(x => x.id === id);
+      if (!p) return;
+      const rect = mapWrap.getBoundingClientRect();
+      const x = e.clientX - rect.left + 12;
+      const y = e.clientY - rect.top - 10;
+      tooltip.innerHTML = `<strong>${p.name} ${p.nameKo && p.nameKo !== p.name ? '(' + p.nameKo + ')' : ''}</strong>
+        <div class="t-row"><span>운영사</span><span class="t-val" style="font-size:11px">${p.company}</span></div>
+        <div class="t-row"><span>수익 규모</span><span class="t-val">${p.revenueLabel}</span></div>
+        <div class="t-row"><span>수익 모델</span><span class="t-val">${p.modelLabel}</span></div>
+        <div class="t-row"><span>주요 시장</span><span class="t-val">${p.marketLabel}</span></div>
+        <div class="t-row"><span>타깃</span><span class="t-val">${p.target}</span></div>
+        <div class="t-row"><span>장르</span><span class="t-val">${p.genre}</span></div>`;
+      tooltip.style.left = Math.min(x, rect.width - 220) + 'px';
+      tooltip.style.top = Math.max(y, 0) + 'px';
+      tooltip.style.opacity = '1';
+      node.querySelector('circle').setAttribute('fill-opacity', '0.35');
+    });
+    node.addEventListener('mouseleave', () => {
+      tooltip.style.opacity = '0';
+      node.querySelector('circle').setAttribute('fill-opacity', '0.18');
+    });
+  });
+}
+
+function renderLegend() {
+  const leg = document.getElementById('legend');
+  if (currentView === 'origin') {
+    leg.innerHTML = Object.entries(originLabels).map(([k,v]) =>
+      `<div class="legend-item"><div class="legend-dot" style="background:${originColors[k]}"></div>${v}</div>`
+    ).join('');
+  } else {
+    leg.innerHTML = [
+      ['tier1','#888', '리더 ($100M+)'],
+      ['tier2','#888', '도전자 ($20–100M)'],
+      ['tier3','#888', '신규/성장 (< $20M)'],
+    ].map(([,, lbl], i) => {
+      const sizes = [36, 26, 15];
+      return `<div class="legend-item"><svg width="${sizes[0]}" height="${sizes[0]}" style="flex-shrink:0"><circle cx="${sizes[0]/2}" cy="${sizes[0]/2}" r="${sizes[i]/2}" fill="var(--color-text-secondary)" fill-opacity="0.2" stroke="var(--color-text-secondary)" stroke-width="1"/></svg>${lbl}</div>`;
+    }).join('') + `<div class="legend-item" style="margin-left:8px;font-size:11px;color:var(--color-text-secondary)">버블에 마우스를 올려 상세 정보를 확인하세요</div>`;
+  }
+}
+
+renderMap();
+renderLegend();
+</script>
+</body>
+</html>
